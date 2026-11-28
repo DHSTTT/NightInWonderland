@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prom Seating & Awards</title>
+<style>
+:root{font-family:Inter,system-ui,Arial,sans-serif;color:#20212a;background:#f5f6fa}
+*{box-sizing:border-box}body{margin:0}header{background:#171827;color:white;padding:22px max(20px,calc((100% - 1120px)/2))}
+header h1{margin:0 0 5px;font-size:24px}header p{margin:0;color:#c7c9d8}
+nav{display:flex;gap:8px;max-width:1120px;margin:18px auto;padding:0 18px}
+nav button,.btn{border:0;border-radius:9px;padding:10px 15px;background:#e5e7ef;cursor:pointer;font-weight:650}
+nav button.active,.btn.primary{background:#292b43;color:white}
+main{max-width:1120px;margin:0 auto;padding:0 18px 40px}.panel{background:white;border:1px solid #e5e7ee;border-radius:14px;padding:18px;margin-bottom:16px;box-shadow:0 3px 14px #17203a08}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}.toolbar input,.toolbar select,input{padding:11px;border:1px solid #d8dbe5;border-radius:8px;font:inherit}
+.toolbar input{flex:1;min-width:190px}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:11px 9px;border-bottom:1px solid #eceef3}th{font-size:12px;text-transform:uppercase;color:#686d7d;cursor:pointer;white-space:nowrap}td{font-size:14px}.muted{color:#707587}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin-bottom:16px}.stat{background:#f7f8fb;border-radius:10px;padding:13px}.stat strong{display:block;font-size:24px}.stat span{font-size:12px;color:#6d7180}.pill{display:inline-block;border-radius:20px;padding:3px 8px;background:#eef0f6;font-size:12px}
+.page{display:none}.page.active{display:block}.login{max-width:430px;margin:35px auto}.login input{width:100%;margin:7px 0 12px}.candidate-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}.candidate{border:1px solid #e3e5ec;padding:10px;border-radius:9px;display:flex;gap:8px;align-items:center}.candidate input{width:auto}.notice{padding:10px 12px;border-radius:8px;background:#fff7df;color:#765800;font-size:13px}.success{background:#eaf8ef;color:#176333}.error{background:#fff0f0;color:#9b2525}.hidden{display:none!important}
+@media(max-width:650px){table{display:block;overflow-x:auto}header h1{font-size:21px}}
+</style>
+</head>
+<body>
+<header><h1>Prom Night</h1><p>Seating directory · Prom King & Queen voting</p></header>
+<nav>
+<button class="active" data-page="seating">Seating & Stats</button>
+<button data-page="vote">Vote</button>
+</nav>
+<main>
+<section id="seating" class="page active">
+<div class="stats" id="stats"></div>
+<div class="panel">
+<h2>Seating directory</h2>
+<div class="toolbar">
+<input id="search" placeholder="Search names, classes or table representatives…">
+<select id="gender"><option value="all">All attendees</option><option value="F">Girls</option><option value="M">Guys</option></select>
+<select id="classFilter"><option value="all">All classes</option></select>
+<select id="sort"><option value="table">Sort: table</option><option value="name">Sort: name</option><option value="class">Sort: class</option></select>
+</div>
+<div class="muted" id="resultCount"></div>
+<table><thead><tr><th>Table</th><th>Name</th><th>Class</th><th>Gender</th><th>Role</th></tr></thead><tbody id="people"></tbody></table>
+</div>
+</section>
+
+<section id="vote" class="page">
+<div id="loginPanel" class="panel login">
+<h2>Voter login</h2>
+<p class="muted">Username: your full name with spaces removed. Password: your initials.</p>
+<label>Username</label><input id="username" autocomplete="username" placeholder="e.g. TeddyThirun">
+<label>Password</label><input id="password" type="password" autocomplete="current-password" placeholder="Your initials">
+<button class="btn primary" id="loginBtn">Log in</button>
+<div id="loginMessage" class="muted" style="margin-top:10px"></div>
+</div>
+<div id="ballotPanel" class="panel hidden">
+<div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap">
+<div><h2 style="margin-bottom:4px">Your ballot</h2><div class="muted" id="loggedInAs"></div></div>
+<button class="btn" id="logoutBtn">Log out</button>
+</div>
+<p class="notice">Select one candidate for each award. You can submit once; submitted votes cannot be changed.</p>
+<h3>Prom King</h3><div class="candidate-list" id="kingCandidates"></div>
+<h3>Prom Queen</h3><div class="candidate-list" id="queenCandidates"></div>
+<button class="btn primary" id="submitVote">Submit votes</button>
+<div id="voteMessage" style="margin-top:12px"></div>
+</div>
+</section>
+</main>
+<script>
+let people=[], tables=[], currentUser=null;
+const $=id=>document.getElementById(id);
+async function api(path,options={}) {
+  const r=await fetch(path,{headers:{'Content-Type':'application/json'},...options});
+  const data=await r.json(); if(!r.ok) throw new Error(data.error||'Request failed'); return data;
+}
+function initials(name){return name.replace(/\([^)]*\)/g,'').replace(/[^A-Za-z\s-]/g,' ').trim().split(/[\s-]+/).filter(Boolean).map(x=>x[0]).join('').toUpperCase()}
+function renderStats(){
+ const male=people.filter(p=>p.gender==='M').length, female=people.length-male;
+ const stats=[['Attendees',people.length],['Tables',tables.length],['Guys',male],['Girls',female],['Average per table',tables.length?(people.length/tables.length).toFixed(1):'—']];
+ $('stats').innerHTML=stats.map(x=>`<div class="stat"><strong>${x[1]}</strong><span>${x[0]}</span></div>`).join('');
+}
+function renderPeople(){
+ const q=$('search').value.toLowerCase(),g=$('gender').value,c=$('classFilter').value,s=$('sort').value;
+ let rows=people.filter(p=>(g==='all'||p.gender===g)&&(c==='all'||p.className===c)&&[p.name,p.className,p.tableRep].join(' ').toLowerCase().includes(q));
+ rows.sort((a,b)=>s==='name'?a.name.localeCompare(b.name):s==='class'?a.className.localeCompare(b.className)||a.name.localeCompare(b.name):a.table-b.table||a.name.localeCompare(b.name));
+ $('people').innerHTML=rows.map(p=>`<tr><td>${p.table}</td><td>${escapeHtml(p.name)}</td><td>${escapeHtml(p.className||'—')}</td><td><span class="pill">${p.gender==='M'?'Guy':'Girl'}</span></td><td>${p.isRep?'Table representative':'Member'}</td></tr>`).join('');
+ $('resultCount').textContent=`Showing ${rows.length} of ${people.length} attendees`;
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function renderCandidates(){
+ const guys=people.filter(p=>p.gender==='M'),girls=people.filter(p=>p.gender==='F');
+ $('kingCandidates').innerHTML=guys.map(p=>`<label class="candidate"><input type="radio" name="king" value="${escapeHtml(p.name)}"><span>${escapeHtml(p.name)} <small class="muted">${p.className}</small></span></label>`).join('');
+ $('queenCandidates').innerHTML=girls.map(p=>`<label class="candidate"><input type="radio" name="queen" value="${escapeHtml(p.name)}"><span>${escapeHtml(p.name)} <small class="muted">${p.className}</small></span></label>`).join('');
+}
+async function load(){
+ const data=await api('/api/data'); people=data.people; tables=data.tables;
+ renderStats(); renderPeople(); renderCandidates();
+ const classes=[...new Set(people.map(p=>p.className).filter(Boolean))].sort();
+ $('classFilter').innerHTML='<option value="all">All classes</option>'+classes.map(c=>`<option>${c}</option>`).join('');
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+ document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x===b));
+ document.querySelectorAll('.page').forEach(x=>x.classList.toggle('active',x.id===b.dataset.page));
+});
+['search','gender','classFilter','sort'].forEach(id=>$(id).addEventListener(id==='search'?'input':'change',renderPeople));
+$('loginBtn').onclick=async()=>{
+ try{
+  const result=await api('/api/login',{method:'POST',body:JSON.stringify({username:$('username').value,password:$('password').value})});
+  currentUser=result.user; $('loginPanel').classList.add('hidden'); $('ballotPanel').classList.remove('hidden');
+  $('loggedInAs').textContent=`Logged in as ${currentUser.name}`;
+  const status=await api('/api/vote-status');
+  if(status.hasVoted){$('voteMessage').textContent='Your vote has already been recorded.';$('submitVote').disabled=true;}
+  else {$('voteMessage').textContent='';$('submitVote').disabled=false;}
+ }catch(e){$('loginMessage').textContent=e.message;$('loginMessage').className='error'}
+};
+$('logoutBtn').onclick=async()=>{await api('/api/logout',{method:'POST'});currentUser=null;$('ballotPanel').classList.add('hidden');$('loginPanel').classList.remove('hidden');$('password').value='';};
+$('submitVote').onclick=async()=>{
+ const king=document.querySelector('input[name="king"]:checked')?.value;
+ const queen=document.querySelector('input[name="queen"]:checked')?.value;
+ if(!king||!queen){$('voteMessage').textContent='Please select both a King and a Queen.';$('voteMessage').className='error';return}
+ if(!confirm(`Submit your votes?\nKing: ${king}\nQueen: ${queen}\nYou cannot change them afterwards.`))return;
+ try{await api('/api/vote',{method:'POST',body:JSON.stringify({king,queen})});$('voteMessage').textContent='Your votes have been recorded. Thank you!';$('voteMessage').className='success';$('submitVote').disabled=true}
+ catch(e){$('voteMessage').textContent=e.message;$('voteMessage').className='error'}
+};
+load().catch(e=>alert('Could not load seats.txt. '+e.message));
+</script>
+</body></html>
